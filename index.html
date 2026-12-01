@@ -5,14 +5,59 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>عيادة شفاء الذكية | Shifa Smart Clinic</title>
   <link rel="stylesheet" href="styles.css" />
-  <!-- React + Babel من CDN: عشان تشتغل بضغطة واحدة من غير تنصيب أي حاجة -->
-  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
-  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
 </head>
 <body>
-  <div id="root"></div>
+  <div class="app">
+    <header>
+      <h1>🏥 عيادة شفاء الذكية</h1>
+      <p class="muted">حجز ذكي + مساعد فرز بالذكاء الاصطناعي</p>
+    </header>
 
-  <script type="text/babel" data-presets="react" src="script.js"></script>
+    <nav class="tabs">
+      <button id="tab-triage" class="active" type="button">🤖 المساعد الذكي</button>
+      <button id="tab-book" type="button">📅 الحجز</button>
+      <button id="tab-board" type="button">📊 اللوحة</button>
+    </nav>
+
+    <!-- شاشة المساعد الذكي: المريض يكتب أعراضه -->
+    <section id="screen-triage" class="card">
+      <h2>🤖 المساعد الذكي</h2>
+      <p class="muted">اكتب الأعراض اللي حاسس بيها، والمساعد هيرشح لك أنسب تخصص.</p>
+      <textarea id="triage-text" placeholder="مثال: عندي ألم في ضرسي ونزيف في اللثة..." rows="3"></textarea>
+      <button id="triage-analyze" class="primary" type="button">حلّل الأعراض</button>
+      <div id="triage-result"></div>
+    </section>
+
+    <!-- شاشة الحجز -->
+    <section id="screen-book" class="card" hidden>
+      <h2>📅 حجز موعد</h2>
+      <input id="book-name" placeholder="اسم المريض" />
+      <select id="book-specialty"></select>
+      <select id="book-doctor" hidden></select>
+      <select id="book-day" hidden></select>
+      <div id="book-slots-wrap" hidden>
+        <p class="muted" id="book-slots-title"></p>
+        <div class="slots" id="book-slots"></div>
+        <p class="hint" id="book-suggestion" hidden></p>
+      </div>
+      <button id="book-submit" class="primary" type="button" disabled>تأكيد الحجز</button>
+    </section>
+
+    <!-- لوحة المتابعة: الرسم البياني + الحجوزات -->
+    <div id="screen-board" hidden>
+      <section class="card">
+        <h2>📊 زحمة الأسبوع</h2>
+        <div class="chart" id="board-chart"></div>
+      </section>
+      <section class="card">
+        <h2 id="board-count">📋 الحجوزات (0)</h2>
+        <div id="board-list"></div>
+      </section>
+    </div>
+
+    <footer class="muted">مشروع تخرج — عيادة شفاء الذكية · مبني بـ HTML وCSS وJavaScript خالص</footer>
+  </div>
+
+  <script src="script.js"></script>
 </body>
 </html>
