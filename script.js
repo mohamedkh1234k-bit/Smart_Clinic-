@@ -350,7 +350,7 @@ function App() {
 
       <footer className="muted">مشروع تخرج — عيادة شفاء الذكية · مبني بـ React</footer>
     </div>
-
-ReactDOM.createRoot(document.getElementById("root")).render(<App />);
   );
 }
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
