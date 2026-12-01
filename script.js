@@ -1,10 +1,5 @@
 const { useState, useEffect, useMemo } = React;
 
-/* ============================================================
-   الجزء 1: البيانات (Data)
-   كل اللي تحت ده ثوابت: التخصصات، الكلمات المفتاحية لكل تخصص،
-   والدكاترة ومواعيدهم. في مشروع حقيقي دي بتيجي من قاعدة بيانات.
-============================================================ */
 const SPECIALTIES = [
   {
     id: "internal",
@@ -86,13 +81,6 @@ const SPECIALTIES = [
 
 const DAYS = ["السبت", "الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس"];
 
-/* ============================================================
-   الجزء 2: الذكاء الأول — مساعد الفرز (Triage)
-   الفكرة: بنقارن كلمات المريض بقاموس كل تخصص، وكل كلمة متطابقة
-   بتدّي نقطة. النسبة = نقاط التخصص / مجموع كل النقاط.
-   ده نفس مبدأ الـ keyword classifier، وفي نسخة متقدمة ممكن
-   نستبدله بموديل ML متدرب على جمل حقيقية.
-============================================================ */
 function triage(symptomsText) {
   const text = symptomsText.toLowerCase();
   const scores = SPECIALTIES.map((sp) => {
@@ -104,19 +92,14 @@ function triage(symptomsText) {
     return { sp, score, matched };
   });
   const total = scores.reduce((s, x) => s + x.score, 0);
-  if (total === 0) return null; // مفيش كلمة معروفة
+  if (total === 0) return null;
   const ranked = scores
     .filter((x) => x.score > 0)
     .sort((a, b) => b.score - a.score)
     .map((x) => ({ ...x, pct: Math.round((x.score / total) * 100) }));
-  return ranked; // أول عنصر هو التخصص المرشح
+  return ranked;
 }
 
-/* ============================================================
-   الجزء 3: الذكاء التاني — اقتراح الموعد الأفضل
-   الفكرة: load balancing بسيط. بنعد الحجوزات الموجودة في كل
-   ميعاد، ونقترح أقل ميعاد زحمة عشان العيادة متتكدسش في وقت واحد.
-============================================================ */
 function suggestSlot(appointments, doctor, day) {
   const counts = doctor.slots.map((slot) => {
     const n = appointments.filter(
@@ -125,24 +108,15 @@ function suggestSlot(appointments, doctor, day) {
     return { slot, n };
   });
   counts.sort((a, b) => a.n - b.n);
-  return counts[0]; // أقل ميعاد فيه حجوزات
+  return counts[0];
 }
 
-/* ============================================================
-   الجزء 4: التخزين (localStorage)
-   الحجوزات بتتحفظ في المتصفح، فلو قفلت وفتحت تاني هتلاقيها.
-============================================================ */
 const STORAGE_KEY = "smart-clinic-appointments";
 function loadAppointments() {
   try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; }
   catch { return []; }
 }
 
-/* ============================================================
-   الجزء 5: المكونات (Components)
-============================================================ */
-
-// شريط نسبة الثقة في نتيجة الفرز
 function ConfidenceBar({ label, pct, highlight }) {
   return (
     <div className={"conf-row" + (highlight ? " highlight" : "")}>
@@ -155,7 +129,6 @@ function ConfidenceBar({ label, pct, highlight }) {
   );
 }
 
-// شاشة المساعد الذكي: المريض يكتب أعراضه
 function TriageAssistant({ onPick }) {
   const [text, setText] = useState("");
   const [result, setResult] = useState(undefined);
@@ -204,7 +177,6 @@ function TriageAssistant({ onPick }) {
   );
 }
 
-// شاشة الحجز
 function BookingForm({ prefillSpecialty, appointments, onBook }) {
   const [name, setName] = useState("");
   const [spId, setSpId] = useState(prefillSpecialty || "");
@@ -290,7 +262,6 @@ function BookingForm({ prefillSpecialty, appointments, onBook }) {
   );
 }
 
-// لوحة الحجوزات الحالية
 function AppointmentsList({ appointments, onCancel }) {
   return (
     <section className="card">
@@ -310,7 +281,6 @@ function AppointmentsList({ appointments, onCancel }) {
   );
 }
 
-// الجزء 6: الرسومات — رسم بياني بسيط بالـ CSS للحجوزات حسب اليوم
 function StatsBoard({ appointments }) {
   const perDay = useMemo(
     () => DAYS.map((d) => ({ day: d, n: appointments.filter((a) => a.day === d).length })),
@@ -333,9 +303,6 @@ function StatsBoard({ appointments }) {
   );
 }
 
-/* ============================================================
-   التطبيق الرئيسي: بيربط كل المكونات ببعض
-============================================================ */
 function App() {
   const [tab, setTab] = useState("triage");
   const [prefillSpecialty, setPrefillSpecialty] = useState("");
@@ -383,6 +350,10 @@ function App() {
 
       <footer className="muted">مشروع تخرج — عيادة شفاء الذكية · مبني بـ React</footer>
     </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
   );
 }
 
