@@ -907,15 +907,12 @@ function processChatInput(text) {
     chatState.llmRanked = null;
     chatState.llmFollowupsAsked = 0;
     chatState.stage = "awaiting-symptoms";
-    if (isLlmActive()) { handleSymptomsWithLlm(text); return; }
-    processSymptoms(text);
-    return;
+    handleSymptomsWithLlm(text); return; // الشات الذكي أولاً (باك إند)، والأوفلاين بديل جوّه
   }
   if (chatState.stage === "clarify") { handleClarifyAnswer(text); return; }
   if (chatState.stage === "followup") { handleFollowupAnswer(text); return; }
   if (chatState.stage === "llm-followup") { handleLlmFollowupAnswer(text); return; }
-  if (isLlmActive()) { handleSymptomsWithLlm(text); return; }
-  processSymptoms(text); // awaiting-symptoms — أوفلاين
+  handleSymptomsWithLlm(text); // awaiting-symptoms — الشات الذكي أولاً، والأوفلاين بديل جوّه
 }
 
 function sendChat() {
@@ -975,6 +972,9 @@ const GEMINI_KEY_STORAGE = "smart-clinic-gemini-key";
 const GEMINI_MODEL = "gemini-2.5-flash-lite";
 const GEMINI_FALLBACK_MODEL = "gemini-3.5-flash-lite";
 const GEMINI_FALLBACK_MODEL_2 = "gemini-3.6-flash";
+// الباك إند بتاع العيادة (Vercel): بيكلم Gemini بمفتاح العيادة، فالشات الذكي
+// يشتغل لكل الزوار من غير ما حد يحتاج مفتاح خاص بيه.
+const BACKEND_CHAT_URL = "https://smart-clinic-backend-moh-86fa.vercel.app/api/chat";
 const LLM_SPECIALTY_IDS = ["internal", "dental", "eye", "ortho", "peds", "skin", "ent", "cardio"];
 let llmLastError = "";
 
@@ -993,15 +993,15 @@ function updateLlmStatus() {
   const inputEl = $("llm-key-input");
   if (!statusEl) return;
   if (isLlmActive()) {
-    statusEl.textContent = "✅ Gemini مفعّل — الشات هيفهم الكلام الحر. المفتاح محفوظ في متصفحك بس." +
+    statusEl.textContent = "✅ Gemini مفعّل — الشات الذكي شغال عن طريق الباك إند، ومفتاحك الشخصي موجود كبديل لو الباك إند وقع." +
       (llmLastError ? " آخر محاولة فشلت: " + llmLastError : "");
     statusEl.className = "muted llm-status llm-ok" + (llmLastError ? " llm-error" : "");
     if (noteEl) { noteEl.textContent = "🟢 وضع Gemini شغال — بيفهم الكلام الحر"; noteEl.className = "muted llm-mode-note llm-on"; }
     if (inputEl) inputEl.value = "••••••••••••••••";
   } else {
-    statusEl.textContent = "غير مفعّل — الشات شغال أوفلاين." + (llmLastError ? " آخر محاولة: " + llmLastError : "");
-    statusEl.className = "muted llm-status" + (llmLastError ? " llm-error" : "");
-    if (noteEl) { noteEl.textContent = "⚪ وضع أوفلاين — الفرز بالكلمات المفتاحية"; noteEl.className = "muted llm-mode-note"; }
+    statusEl.textContent = "✅ الشات الذكي شغال عن طريق الباك إند — من غير ما تحتاج مفتاح." + (llmLastError ? " آخر محاولة: " + llmLastError : "");
+    statusEl.className = "muted llm-status llm-ok" + (llmLastError ? " llm-error" : "");
+    if (noteEl) { noteEl.textContent = "🟢 الشات الذكي شغال — بيفهم الكلام الحر (عن طريق الباك إند)"; noteEl.className = "muted llm-mode-note llm-on"; }
     if (inputEl && inputEl.value === "••••••••••••••••") inputEl.value = "";
   }
 }
@@ -1071,12 +1071,39 @@ function parseLlmJson(raw) {
   catch { return null; }
 }
 
-/* --- استدعاء Gemini: بيرجع نتيجة متحقق منها، أو null عند أي فشل --- */
+/* --- الباك إند: بيكلم Gemini بمفتاح العيادة، فالشات الذكي يشتغل لكل الزوار من غير مفتاح --- */
+async function callBackendChat(conversationText) {
+  try {
+    const res = await fetch(BACKEND_CHAT_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: conversationText }),
+    });
+    if (!res.ok) {
+      llmLastError = "الباك إند رجّع خطأ " + res.status + ".";
+      return null;
+    }
+    const data = await res.json();
+    const parsed = validateLlmResult(data);
+    if (!parsed) { llmLastError = "الباك إند رجّع رد مش مفهوم."; return null; }
+    return parsed;
+  } catch (e) {
+    llmLastError = "مش قادر أوصل للباك إند — اتأكد من النت.";
+    return null;
+  }
+}
+
+/* --- استدعاء Gemini: الباك إند أولاً، وبعدين مفتاحك الشخصي لو موجود، أو null عند أي فشل --- */
 async function callGemini(conversationText) {
   llmLastError = "";
-  const key = getGeminiKey();
-  if (!key) return null;
   if (typeof fetch !== "function") { llmLastError = "المتصفح ده مش بيدعم fetch."; return null; }
+  // 1) الباك إند — شغال لكل الزوار من غير مفتاح
+  const viaBackend = await callBackendChat(conversationText);
+  if (viaBackend) return viaBackend;
+  const backendError = llmLastError;
+  // 2) مفتاحك الشخصي (لو حاطط واحد) — بديل لو الباك إند وقع
+  const key = getGeminiKey();
+  if (!key) { llmLastError = backendError; return null; }
   const models = [GEMINI_MODEL, GEMINI_FALLBACK_MODEL, GEMINI_FALLBACK_MODEL_2];
   for (const model of models) {
     try {
