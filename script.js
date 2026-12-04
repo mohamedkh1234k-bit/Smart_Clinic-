@@ -993,8 +993,9 @@ function updateLlmStatus() {
   const inputEl = $("llm-key-input");
   if (!statusEl) return;
   if (isLlmActive()) {
-    statusEl.textContent = "✅ Gemini مفعّل — الشات هيفهم الكلام الحر. المفتاح محفوظ في متصفحك بس.";
-    statusEl.className = "muted llm-status llm-ok";
+    statusEl.textContent = "✅ Gemini مفعّل — الشات هيفهم الكلام الحر. المفتاح محفوظ في متصفحك بس." +
+      (llmLastError ? " آخر محاولة فشلت: " + llmLastError : "");
+    statusEl.className = "muted llm-status llm-ok" + (llmLastError ? " llm-error" : "");
     if (noteEl) { noteEl.textContent = "🟢 وضع Gemini شغال — بيفهم الكلام الحر"; noteEl.className = "muted llm-mode-note llm-on"; }
     if (inputEl) inputEl.value = "••••••••••••••••";
   } else {
@@ -1114,7 +1115,8 @@ function showOfflineNote() {
   if (chatState.llmNoteShown) return;
   chatState.llmNoteShown = true;
   updateLlmStatus();
-  addChatMessage("bot", "ℹ️ ملحوظة: شغال دلوقتي في الوضع الأوفلاين (الفرز بالكلمات) — Gemini مش متاح حالياً. تقدر تكمل عادي.");
+  addChatMessage("bot", "ℹ️ ملحوظة: شغال دلوقتي في الوضع الأوفلاين (الفرز بالكلمات) — Gemini مش متاح حالياً." +
+    (llmLastError ? " (" + llmLastError + ")" : "") + " تقدر تكمل عادي.");
 }
 
 /* --- مسار Gemini للأعراض: سؤال متابعة واحد في المرة، وبحد أقصى سؤالين --- */
