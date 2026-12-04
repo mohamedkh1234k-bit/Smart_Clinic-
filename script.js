@@ -1,18 +1,22 @@
 /* عيادة شفاء الذكية — script.js
    نسخة JavaScript خالص: من غير React ولا مكتبات ولا خطوة بناء.
-   يشتغل بفتح index.html مباشرة في المتصفح. */
+   يشتغل بفتح index.html مباشرة في المتصفح، وبرضه على GitHub Pages.
+   الشات الذكي (الجزء 7) بيشتغل أوفلاين تماماً: بيعيد استخدام
+   triage() و SPECIALTIES، من غير API key ولا Backend. */
 
 /* ============================================================
    الجزء 1: البيانات (Data)
    كل اللي تحت ده ثوابت: التخصصات، الكلمات المفتاحية لكل تخصص،
    والدكاترة ومواعيدهم. في مشروع حقيقي دي بتيجي من قاعدة بيانات.
+   ملحوظة: اتضافت كلمتين بس لتخصص الباطنة ("بطن"، "صداع") لأن
+   المرضى بيقولوهم كتير، و triage() نفسها متغيرتش.
 ============================================================ */
 const SPECIALTIES = [
   {
     id: "internal",
     name: "باطنة",
     icon: "🩺",
-    keywords: ["معده", "معدة", "قئ", "قيء", "اسهال", "إسهال", "مغص", "حرقان", "حموضه", "حموضة", "امساك", "إمساك", "كبد", "غدد", "سكر", "ضغط"],
+    keywords: ["معده", "معدة", "بطن", "قئ", "قيء", "اسهال", "إسهال", "مغص", "حرقان", "حموضه", "حموضة", "امساك", "إمساك", "كبد", "غدد", "سكر", "ضغط", "صداع", "دوخه", "دوخة"],
     doctors: [
       { name: "د. أحمد سمير", days: ["السبت", "الاثنين", "الأربعاء"], slots: ["10:00", "11:00", "12:00", "13:00"] },
       { name: "د. منى عبد الرحمن", days: ["الأحد", "الثلاثاء", "الخميس"], slots: ["12:00", "13:00", "14:00", "15:00"] },
@@ -52,7 +56,7 @@ const SPECIALTIES = [
     id: "peds",
     name: "أطفال",
     icon: "🧒",
-    keywords: ["طفل", "اطفال", "أطفال", "رضيع", "بيبي", "ابني", "بنتي", "تطعيم", "حراره", "حمى", "سخونيه", "سخونية"],
+    keywords: ["طفل", "اطفال", "أطفال", "رضيع", "بيبي", "ابني", "بنتي", "تطعيم", "حراره", "حمى", "سخونيه", "سخونية", "سخن"],
     doctors: [
       { name: "د. وليد ناصر", days: ["السبت", "الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس"], slots: ["10:00", "11:00", "12:00", "13:00"] },
     ],
@@ -94,6 +98,8 @@ const DAYS = ["السبت", "الأحد", "الاثنين", "الثلاثاء", 
    بتدّي نقطة. النسبة = نقاط التخصص / مجموع كل النقاط.
    ده نفس مبدأ الـ keyword classifier، وفي نسخة متقدمة ممكن
    نستبدله بموديل ML متدرب على جمل حقيقية.
+   (الدالة دي زي ما هي بالظبط من النسخة الأصلية — الشات بيستخدمها
+   من غير ما يعدّل فيها، بعد ما يطبّع الكلام في normalizeChatText)
 ============================================================ */
 function triage(symptomsText) {
   const text = symptomsText.toLowerCase();
@@ -148,16 +154,21 @@ function saveAppointments() {
 ============================================================ */
 let appointments = loadAppointments();
 let prefillSpecialty = "";
+// تعبئة مسبقة من الشات: الدكتور + اليوم + الميعاد (بتتفضّى بعد أول استخدام)
+let prefillDoctorName = "";
+let prefillDay = "";
+let prefillSlot = "";
 
 const $ = (id) => document.getElementById(id);
-const screens = { triage: $("screen-triage"), book: $("screen-book"), board: $("screen-board") };
-const tabButtons = { triage: $("tab-triage"), book: $("tab-book"), board: $("tab-board") };
+const screens = { triage: $("screen-triage"), chat: $("screen-chat"), book: $("screen-book"), board: $("screen-board") };
+const tabButtons = { triage: $("tab-triage"), chat: $("tab-chat"), book: $("tab-book"), board: $("tab-board") };
 
 function showTab(tab) {
   Object.keys(screens).forEach((k) => { screens[k].hidden = k !== tab; });
   Object.keys(tabButtons).forEach((k) => { tabButtons[k].classList.toggle("active", k === tab); });
   if (tab === "book") resetBookingForm();
   if (tab === "board") renderBoard();
+  if (tab === "chat") startChatIfNeeded();
 }
 
 /* ============================================================
@@ -245,9 +256,10 @@ function fillSelect(sel, placeholder, options) {
 
 function resetBookingForm() {
   bookForm.spId = prefillSpecialty || "";
-  bookForm.doctorName = "";
-  bookForm.day = "";
-  bookForm.slot = "";
+  // التعبئة المسبقة من الشات (دكتور/يوم/ميعاد) — بتتطبق مرة واحدة بس
+  bookForm.doctorName = prefillDoctorName || "";
+  bookForm.day = prefillDay || "";
+  bookForm.slot = prefillSlot || "";
   $("book-name").value = "";
 
   fillSelect($("book-specialty"), "اختار التخصص",
@@ -256,6 +268,10 @@ function resetBookingForm() {
 
   renderDoctorSelect();
   renderBooking();
+  // فضّي تعبئة الدكتور/اليوم/الميعاد عشان متلزقش لو رجع لتبويب الحجز يدوياً
+  prefillDoctorName = "";
+  prefillDay = "";
+  prefillSlot = "";
 }
 
 function currentSpecialty() { return SPECIALTIES.find((s) => s.id === bookForm.spId); }
@@ -440,9 +456,445 @@ function renderBoard() {
 }
 
 /* ============================================================
+   الجزء 7: الشات الذكي — محادثة توصل لأفضل دكتور
+   بيشتغل أوفلاين 100%: بيعيد استخدام triage() و SPECIALTIES
+   و suggestSlot() و localStorage. مفيش أي طلب شبكة ولا API key.
+   خطوات المحادثة (state machine):
+     greeting -> ask symptoms -> follow-ups (بحد أقصى 3) -> route
+   ولو مفيش كلمات متطابقة -> clarify (أسئلة توضيحية + اختيارات)
+   ولو في علامة خطر -> emergency فوراً (إسعاف 123)، مش حجز عادي.
+============================================================ */
+
+/* --- تطبيع الكلام قبل الفرز: إنجليزي + عامية مصرية -> كلمات triage يعرفها --- */
+const EN_TO_AR = {
+  tooth: "ضرس", teeth: "أسنان", toothache: "ضرس",
+  stomach: "معدة", headache: "صداع", chest: "صدر",
+  eye: "عين", eyes: "عيون", knee: "ركبة", skin: "جلد",
+  ear: "أذن", throat: "حلق", nose: "أنف", back: "ظهر",
+  fever: "حرارة", cough: "كحة", diarrhea: "إسهال",
+  vomiting: "قيء", vomit: "قيء", child: "طفل", baby: "رضيع",
+  kid: "طفل", rash: "طفح", dizzy: "دوخة", dizziness: "دوخة",
+};
+const AR_DIALECT = {
+  "بطني": "معدة", "راسي": "صداع", "رأسي": "صداع", "سناني": "أسنان",
+  "عيني": "عين", "ضهري": "ظهر", "ركبتي": "ركبة", "جلدي": "جلد",
+  "ودني": "أذن", "زوري": "حلق",
+};
+function normalizeChatText(text) {
+  let t = " " + String(text).toLowerCase() + " ";
+  t = t.replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d)); // أرقام عربية -> إنجليزية
+  Object.keys(AR_DIALECT).forEach((k) => { t = t.split(k).join(" " + AR_DIALECT[k] + " "); });
+  Object.keys(EN_TO_AR).forEach((k) => {
+    t = t.replace(new RegExp("\\b" + k + "\\b", "g"), " " + EN_TO_AR[k] + " ");
+  });
+  return t;
+}
+function chatTriage(text) { return triage(normalizeChatText(text)); }
+
+/* --- علامات الخطر: لازم تتفحص قبل أي توجيه عادي --- */
+const EMERGENCY_PHRASES = [
+  "ألم صدر", "ألم في الصدر", "الم في الصدر", "ألم الصدر",
+  "ضيق نفس", "ضيق تنفس", "مش قادر اتنفس", "مش قادر أتنفس",
+  "فقدان وعي", "فاقد الوعي", "مغمى", "إغماء", "اغماء",
+  "نزيف شديد", "نزيف كتير", "نزيف مستمر",
+  "chest pain", "shortness of breath", "unconscious", "heavy bleeding",
+];
+function isEmergency(text) {
+  const t = normalizeChatText(text);
+  return EMERGENCY_PHRASES.some((p) => t.includes(p));
+}
+
+/* --- حالة المحادثة --- */
+const chatState = {
+  stage: "awaiting-symptoms", // awaiting-symptoms | followup | clarify | done | emergency
+  symptomsText: "",
+  ranked: null,
+  followups: [],
+  followupIndex: 0,
+  answers: {},
+  isChild: null, // null = مش معروف، true = لطفل
+  severity: null, // 1-10
+  alt: null, // البديل (التخصص التاني) لو قريب في النتيجة
+};
+let chatStarted = false;
+
+const STARTER_CHIPS = [
+  { label: "🦷 ألم في الأسنان", value: "عندي ألم في ضرسي" },
+  { label: "🤢 مغص في المعدة", value: "عندي مغص في المعدة" },
+  { label: "🤧 برد وكحة", value: "عندي برد وكحة" },
+  { label: "🦴 ألم في الظهر", value: "عندي ألم في ظهري" },
+  { label: "👁️ مشكلة في عيني", value: "عيني حمرا ومش شايف كويس" },
+  { label: "🧒 ابني سخن", value: "ابني سخن وعنده حرارة" },
+  { label: "🤕 صداع", value: "عندي صداع شديد" },
+  { label: "🧴 حبوب في الجلد", value: "عندي حبوب وطفح في الجلد" },
+];
+const LOCATION_CHIPS = {
+  dental: ["الضرس", "اللثة", "سنة أمامية", "كل الأسنان"],
+  ortho: ["الركبة", "الظهر", "الرقبة", "الكتف", "القدم"],
+  eye: ["العين اليمين", "العين الشمال", "الاتنين"],
+  internal: ["المعدة", "البطن", "الصدر"],
+  skin: ["الوش", "الإيد", "الرجل", "الجسم كله"],
+  ent: ["الأنف", "الأذن", "الحلق"],
+  cardio: ["الصدر", "القلب"],
+  peds: ["الحرارة", "البطن", "الصدر"],
+};
+
+/* --- أدوات واجهة الشات --- */
+function scrollChat() {
+  const box = $("chat-messages");
+  box.scrollTop = box.scrollHeight;
+}
+function addChatMessage(who, text) {
+  const row = document.createElement("div");
+  row.className = "msg " + who;
+  const bubble = document.createElement("div");
+  bubble.className = "bubble";
+  bubble.textContent = text;
+  row.appendChild(bubble);
+  $("chat-messages").appendChild(row);
+  scrollChat();
+  return row;
+}
+function renderChips(chips) {
+  const box = $("chat-chips");
+  box.innerHTML = "";
+  (chips || []).forEach((chip) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "chip";
+    b.textContent = chip.label;
+    b.addEventListener("click", () => {
+      addChatMessage("user", chip.label);
+      clearChips();
+      processChatInput(chip.value);
+    });
+    box.appendChild(b);
+  });
+}
+function clearChips() { $("chat-chips").innerHTML = ""; }
+function showTyping() {
+  const row = document.createElement("div");
+  row.className = "msg bot typing-row";
+  const bubble = document.createElement("div");
+  bubble.className = "bubble typing";
+  bubble.textContent = "● ● ●";
+  row.appendChild(bubble);
+  $("chat-messages").appendChild(row);
+  scrollChat();
+  return row;
+}
+// رد البوت بعد مؤشر "بيكتب..." — عشان المحادثة تحس إنها طبيعية
+function botSay(text, chips) {
+  const typing = showTyping();
+  setTimeout(() => {
+    typing.remove();
+    addChatMessage("bot", text);
+    renderChips(chips || []);
+  }, 600);
+}
+
+/* --- ترتيب الدكاترة داخل التخصص: الأقل حجوزات، وأقرب يوم/ميعاد --- */
+function rankDoctors(sp, preferEarliest) {
+  return sp.doctors.map((d) => {
+    const total = appointments.filter((a) => a.doctor === d.name).length;
+    let day = null, slot = null;
+    for (const dy of DAYS) {
+      if (!d.days.includes(dy)) continue;
+      const s = suggestSlot(appointments, d, dy);
+      if (s) { day = dy; slot = s.slot; break; }
+    }
+    return { doctor: d, total, day, slot, dayIndex: day ? DAYS.indexOf(day) : 99 };
+  }).sort((a, b) => preferEarliest
+    ? (a.dayIndex - b.dayIndex) || (a.total - b.total)
+    : (a.total - b.total) || (a.dayIndex - b.dayIndex));
+}
+
+/* --- بطاقة أفضل دكتور + زرار الحجز المباشر --- */
+function renderDoctorCard(top, best) {
+  const card = document.createElement("div");
+  card.className = "doctor-card";
+
+  const title = document.createElement("div");
+  title.className = "doctor-card-title";
+  title.textContent = "⭐ أفضل دكتور ليك";
+  card.appendChild(title);
+
+  const name = document.createElement("div");
+  name.className = "doctor-card-name";
+  name.textContent = best.doctor.name;
+  card.appendChild(name);
+
+  const spec = document.createElement("div");
+  spec.className = "muted";
+  spec.textContent = top.sp.icon + " تخصص " + top.sp.name + " · ثقة الترشيح " + top.pct + "%";
+  card.appendChild(spec);
+
+  const why = document.createElement("p");
+  why.textContent = "ليه الدكتور ده؟ كلامك طابق: " + top.matched.join("، ") +
+    "، وهو أقل دكتور زحمة في التخصص (" + best.total + " حجوزات)، وأقرب ميعاد متاح ليه.";
+  card.appendChild(why);
+
+  if (chatState.severity !== null && chatState.severity >= 7) {
+    const sev = document.createElement("p");
+    sev.className = "warn";
+    sev.textContent = "⚠️ الألم شديد (‏" + chatState.severity + "‏/10) — رشحت لك أقرب يوم متاح، ولو الألم زاد روح الطوارئ.";
+    card.appendChild(sev);
+  }
+
+  const avail = document.createElement("p");
+  avail.className = "doctor-avail";
+  avail.textContent = "📅 أقرب ميعاد: " + best.day + " الساعة " + best.slot;
+  card.appendChild(avail);
+
+  const btn = document.createElement("button");
+  btn.className = "primary";
+  btn.type = "button";
+  btn.textContent = "احجز مع الدكتور ده";
+  btn.addEventListener("click", () => bookWithDoctor(top.sp.id, best.doctor.name, best.day, best.slot));
+  card.appendChild(btn);
+  return card;
+}
+function appendDoctorCard(top, best) {
+  const row = document.createElement("div");
+  row.className = "msg bot";
+  row.appendChild(renderDoctorCard(top, best));
+  $("chat-messages").appendChild(row);
+  scrollChat();
+}
+
+/* --- التوجيه لأفضل دكتور --- */
+function routeToBestDoctor(forcedSpId) {
+  let ranked = forcedSpId
+    ? [{ sp: SPECIALTIES.find((s) => s.id === forcedSpId), score: 1, matched: [SPECIALTIES.find((s) => s.id === forcedSpId).name], pct: 100 }]
+    : chatTriage(chatState.symptomsText);
+  if (!ranked) { askClarify(); return; }
+
+  let top = ranked[0];
+  // لو الأعراض لطفل، الأولوية لدكتور الأطفال حتى لو تخصص تاني كسب بالنقاط
+  if (chatState.isChild === true && top.sp.id !== "peds") {
+    const peds = SPECIALTIES.find((s) => s.id === "peds");
+    top = { sp: peds, score: top.score, matched: top.matched.concat(["طفل"]), pct: top.pct };
+  }
+  // البديل: التخصص التاني لو نتيجته قريبة (فرق 20% أو أقل)
+  const second = (!forcedSpId && ranked[1] && (top.pct - ranked[1].pct) <= 20) ? ranked[1] : null;
+
+  const severe = chatState.severity !== null && chatState.severity >= 7;
+  const best = rankDoctors(top.sp, severe)[0];
+  chatState.alt = second ? { top: second, best: rankDoctors(second.sp, severe)[0] } : null;
+  chatState.stage = "done";
+
+  addChatMessage("bot", "تمام، ده ترشيحي ليك 👇");
+  appendDoctorCard(top, best);
+  if (second) {
+    botSay("وفي بديل قريب: تخصص " + second.sp.name + " بنسبة " + second.pct + "%. لو تحب تشوف أفضل دكتور فيه، دوس «شوف البديل».",
+      [
+        { label: "🔀 شوف البديل", value: "__ALT__" },
+        { label: "↺ ابدأ من جديد", value: "__RESTART__" },
+      ]);
+  } else {
+    renderChips([{ label: "↺ ابدأ من جديد", value: "__RESTART__" }]);
+  }
+}
+function showAltDoctor() {
+  if (!chatState.alt) return;
+  addChatMessage("bot", "البديل 👇");
+  appendDoctorCard(chatState.alt.top, chatState.alt.best);
+  renderChips([{ label: "↺ ابدأ من جديد", value: "__RESTART__" }]);
+}
+
+/* --- أسئلة المتابعة (بحد أقصى 3) --- */
+function parseSeverity(text) {
+  const t = normalizeChatText(text);
+  if (t.includes("شديد") || t.includes("جامد") || t.includes("مش قادر")) return 8;
+  if (t.includes("متوسط")) return 5;
+  if (t.includes("خفيف") || t.includes("بسيط")) return 2;
+  const m = t.match(/\b(10|[1-9])\b/);
+  return m ? parseInt(m[1], 10) : null;
+}
+function buildFollowups(ranked) {
+  const top = ranked[0];
+  const txt = chatState.symptomsText;
+  const list = [];
+  list.push({
+    key: "location",
+    text: "الألم فين بالظبط؟ اختار أقرب وصف:",
+    chips: (LOCATION_CHIPS[top.sp.id] || ["الرأس", "البطن", "الصدر", "الظهر"])
+      .map((c) => ({ label: c, value: c }))
+      .concat([{ label: "مش قادر أحدد", value: "مش قادر أحدد" }]),
+  });
+  // اسأل عن المدة بس لو المريض مقالش عليها أصلاً
+  if (!/أسبوع|شهر|يوم|بقال|امبارح|ساعة|ساعات/.test(txt)) {
+    list.push({
+      key: "duration",
+      text: "بقاله قد إيه؟",
+      chips: ["أقل من يوم", "يومين لـ 3 أيام", "حوالي أسبوع", "أكتر من أسبوع"]
+        .map((c) => ({ label: c, value: c })),
+    });
+  }
+  // اسأل عن الشدة بس لو المريض مقالش عليها أصلاً
+  if (!/شديد|جامد|خفيف|بسيط|مش قادر|متوسط/.test(txt) && !/\b(10|[1-9])\b/.test(txt)) {
+    list.push({
+      key: "severity",
+      text: "من 1 لـ 10، شدة الألم قد إيه؟",
+      chips: [
+        { label: "خفيف (1-3)", value: "خفيف" },
+        { label: "متوسط (4-6)", value: "متوسط" },
+        { label: "شديد (7-10)", value: "شديد" },
+        { label: "👶 دي أعراض لطفل", value: "__CHILD__" },
+      ],
+    });
+  }
+  return list.slice(0, 3); // بحد أقصى 3 أسئلة، وبعدها بنوجّه حتى لو الإجابات غامضة
+}
+function askNextFollowup() {
+  if (chatState.followupIndex >= chatState.followups.length) {
+    routeToBestDoctor();
+    return;
+  }
+  const q = chatState.followups[chatState.followupIndex];
+  botSay(q.text, q.chips);
+}
+function handleFollowupAnswer(text) {
+  const q = chatState.followups[chatState.followupIndex];
+  if (!q) { routeToBestDoctor(); return; }
+  if (text === "__CHILD__") {
+    chatState.isChild = true;
+  } else if (q.key === "location") {
+    if (text !== "مش قادر أحدد") chatState.symptomsText += " " + text; // مكان الألم بيحسّن الفرز
+  } else if (q.key === "severity") {
+    chatState.severity = parseSeverity(text);
+  } else if (q.key === "duration") {
+    chatState.answers.duration = text;
+  }
+  chatState.followupIndex++;
+  askNextFollowup();
+}
+
+/* --- لما مفيش كلمات متطابقة: أسئلة توضيحية + اختيار يدوي --- */
+function specialtyChips() {
+  return SPECIALTIES.map((s) => ({ label: s.icon + " " + s.name, value: s.name }));
+}
+function askClarify() {
+  chatState.stage = "clarify";
+  botSay("ممم، مش قادر أحدد التخصص من الوصف ده. ممكن توصف أكتر — مكان الألم؟ نوعه؟ — أو اختار التخصص من دول 👇", specialtyChips());
+}
+function handleClarifyAnswer(text) {
+  const t = normalizeChatText(text);
+  const sp = SPECIALTIES.find((s) => t.includes(s.name) || s.keywords.some((k) => t.includes(k)));
+  if (sp) { routeToBestDoctor(sp.id); return; }
+  // لسه مش واضح: ضم الكلام الجديد للوصف وحاول تاني، ولو فشل اعرض الاختيارات تاني
+  chatState.symptomsText += " " + text;
+  if (chatTriage(chatState.symptomsText)) { processSymptoms(""); return; }
+  askClarify();
+}
+
+/* --- الطوارئ: تحذير فوري، ومن غير زرار حجز عادي --- */
+function showEmergency() {
+  chatState.stage = "emergency";
+  clearChips();
+  addChatMessage("bot", "⚠️ دي أعراض ممكن تكون طارئة — متستناش الحجز العادي.");
+  const card = document.createElement("div");
+  card.className = "emergency-card";
+  const strong = document.createElement("strong");
+  strong.textContent = "🚨 اتصل بالإسعاف فوراً: 123 — أو روح أقرب طوارئ دلوقتي.";
+  card.appendChild(strong);
+  const p = document.createElement("p");
+  p.textContent = "ألم الصدر وضيق النفس وفقدان الوعي والنزيف الشديد محتاجين تقييم فوري في الطوارئ، مش موعد عيادة.";
+  card.appendChild(p);
+  const call = document.createElement("a");
+  call.className = "emergency-call";
+  call.href = "tel:123";
+  call.textContent = "📞 اتصل بالإسعاف: 123";
+  card.appendChild(call);
+  const row = document.createElement("div");
+  row.className = "msg bot";
+  row.appendChild(card);
+  $("chat-messages").appendChild(row);
+  scrollChat();
+  renderChips([{ label: "↺ ابدأ محادثة جديدة", value: "__RESTART__" }]);
+}
+
+/* --- معالجة أول وصف للأعراض --- */
+function processSymptoms(text) {
+  if (text) chatState.symptomsText = (chatState.symptomsText + " " + text).trim();
+  if (/طفل|اطفال|أطفال|رضيع|بيبي|ابني|بنتي|child|baby|kid/i.test(chatState.symptomsText)) {
+    chatState.isChild = true;
+  }
+  const ranked = chatTriage(chatState.symptomsText);
+  if (!ranked) { askClarify(); return; }
+  chatState.ranked = ranked;
+  chatState.followups = buildFollowups(ranked);
+  chatState.followupIndex = 0;
+  chatState.stage = "followup";
+  askNextFollowup();
+}
+
+/* --- الموجّه الرئيسي لأي رسالة (من الكتابة أو من الـ chips) --- */
+function processChatInput(text) {
+  if (text === "__RESTART__") { resetChat(); return; }
+  if (text === "__TRIAGE__") { showTab("triage"); return; }
+  if (text === "__ALT__") { showAltDoctor(); return; }
+  if (isEmergency(text)) { showEmergency(); return; }
+
+  if (chatState.stage === "done" || chatState.stage === "emergency") {
+    // بعد ما خلصنا، أي كلام جديد = شكوى جديدة
+    chatState.symptomsText = "";
+    chatState.answers = {};
+    chatState.isChild = null;
+    chatState.severity = null;
+    chatState.alt = null;
+    chatState.stage = "awaiting-symptoms";
+    processSymptoms(text);
+    return;
+  }
+  if (chatState.stage === "clarify") { handleClarifyAnswer(text); return; }
+  if (chatState.stage === "followup") { handleFollowupAnswer(text); return; }
+  processSymptoms(text); // awaiting-symptoms
+}
+
+function sendChat() {
+  const input = $("chat-input");
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = "";
+  addChatMessage("user", text);
+  processChatInput(text);
+}
+
+/* --- بداية/إعادة المحادثة --- */
+function resetChat() {
+  $("chat-messages").innerHTML = "";
+  clearChips();
+  chatState.stage = "awaiting-symptoms";
+  chatState.symptomsText = "";
+  chatState.ranked = null;
+  chatState.followups = [];
+  chatState.followupIndex = 0;
+  chatState.answers = {};
+  chatState.isChild = null;
+  chatState.severity = null;
+  chatState.alt = null;
+  addChatMessage("bot", "أهلاً بيك في عيادة شفاء! 👋 أنا المساعد الذكي، احكيلي إيه اللي تاعبك وأنا هوصّلك لأفضل دكتور — مش بس التخصص. مثال: «عندي ألم في ضرسي بقاله يومين».");
+  renderChips(STARTER_CHIPS);
+}
+function startChatIfNeeded() {
+  if (!chatStarted) { chatStarted = true; resetChat(); }
+}
+
+/* --- من كارت الدكتور: عبّي نموذج الحجز وروّح لتبويب الحجز --- */
+function bookWithDoctor(spId, doctorName, day, slot) {
+  prefillSpecialty = spId;
+  prefillDoctorName = doctorName;
+  prefillDay = day;
+  prefillSlot = slot;
+  showTab("book");
+}
+
+/* ============================================================
    الربط: التبويبات والأحداث
 ============================================================ */
 tabButtons.triage.addEventListener("click", () => showTab("triage"));
+tabButtons.chat.addEventListener("click", () => showTab("chat"));
 tabButtons.book.addEventListener("click", () => showTab("book"));
 tabButtons.board.addEventListener("click", () => showTab("board"));
 
@@ -473,5 +925,12 @@ $("book-day").addEventListener("change", (e) => {
 });
 $("book-name").addEventListener("input", updateSubmit);
 $("book-submit").addEventListener("click", submitBooking);
+
+// الشات: زرار الإرسال + Enter + إعادة البدء
+$("chat-send").addEventListener("click", sendChat);
+$("chat-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); sendChat(); }
+});
+$("chat-restart").addEventListener("click", () => { resetChat(); });
 
 showTab("triage");

@@ -15,6 +15,7 @@
 
     <nav class="tabs">
       <button id="tab-triage" class="active" type="button">🤖 المساعد الذكي</button>
+      <button id="tab-chat" type="button">💬 الشات الذكي</button>
       <button id="tab-book" type="button">📅 الحجز</button>
       <button id="tab-board" type="button">📊 اللوحة</button>
     </nav>
@@ -26,6 +27,19 @@
       <textarea id="triage-text" placeholder="مثال: عندي ألم في ضرسي ونزيف في اللثة..." rows="3"></textarea>
       <button id="triage-analyze" class="primary" type="button">حلّل الأعراض</button>
       <div id="triage-result"></div>
+    </section>
+
+    <!-- شاشة الشات الذكي: محادثة توصل لأفضل دكتور (جديد) -->
+    <section id="screen-chat" class="card" hidden>
+      <h2>💬 الشات الذكي</h2>
+      <p class="muted">احكيلي بالعربي زي ما بتتكلم، وأنا هوصّلك لأفضل دكتور — مش بس التخصص. من غير أي بيانات بتتبعت برّه جهازك.</p>
+      <div id="chat-messages" class="chat-messages" aria-live="polite"></div>
+      <div id="chat-chips" class="chips"></div>
+      <div class="chat-input-row">
+        <input id="chat-input" placeholder="اكتب الأعراض هنا... مثال: عندي ألم في ضرسي" autocomplete="off" />
+        <button id="chat-send" class="primary chat-send" type="button">إرسال</button>
+      </div>
+      <button id="chat-restart" class="link-btn" type="button">↺ ابدأ محادثة جديدة</button>
     </section>
 
     <!-- شاشة الحجز -->
