@@ -132,6 +132,7 @@ button.primary.chat-send { width: auto; margin-top: 0; padding: 12px 20px; white
 .doctor-card p { margin: 8px 0; font-size: 14px; line-height: 1.6; }
 .doctor-avail { color: #34d399; font-weight: bold; }
 .doctor-card button.primary { margin-top: 6px; }
+.doctor-disclaimer { font-size: 13px; color: #94a3b8; line-height: 1.6; }
 
 /* كارت الطوارئ */
 .msg.bot .emergency-card {
@@ -145,3 +146,30 @@ button.primary.chat-send { width: auto; margin-top: 0; padding: 12px 20px; white
   background: #dc2626; color: #fff; border-radius: 10px;
   text-decoration: none; font-weight: bold; font-size: 16px;
 }
+
+/* ============================================================
+   وضع الذكاء الاصطناعي — Gemini (v2، اختياري)
+   ============================================================ */
+.llm-mode-note { font-size: 13px; margin: 4px 0 10px; }
+.llm-mode-note.llm-on { color: #34d399; }
+.llm-box {
+  background: #0f172a; border: 1px solid #334155; border-radius: 12px;
+  padding: 12px 14px; margin-bottom: 12px; font-size: 14px;
+}
+.llm-box summary { cursor: pointer; font-weight: bold; color: #e2e8f0; }
+.llm-box summary:hover { color: #fff; }
+.llm-box p { line-height: 1.6; }
+.llm-label { display: block; font-size: 13px; color: #94a3b8; margin: 8px 0 2px; }
+.llm-key-row { display: flex; gap: 8px; align-items: stretch; }
+.llm-key-row input { flex: 1; margin: 0; }
+button.primary.llm-btn { width: auto; margin-top: 0; padding: 10px 16px; font-size: 14px; white-space: nowrap; }
+.llm-btn-remove {
+  padding: 10px 14px; border-radius: 10px; border: 1px solid #7f1d1d;
+  background: #0f172a; color: #fca5a5; cursor: pointer; font-size: 14px; white-space: nowrap;
+}
+.llm-btn-remove:hover { background: #7f1d1d; color: #fff; }
+.llm-status { margin: 8px 0 4px; }
+.llm-status.llm-ok { color: #34d399; }
+.llm-status.llm-error { color: #fbbf24; }
+.llm-link { color: #60a5fa; }
+.llm-warning { font-size: 13px; line-height: 1.6; }

@@ -2,7 +2,11 @@
    نسخة JavaScript خالص: من غير React ولا مكتبات ولا خطوة بناء.
    يشتغل بفتح index.html مباشرة في المتصفح، وبرضه على GitHub Pages.
    الشات الذكي (الجزء 7) بيشتغل أوفلاين تماماً: بيعيد استخدام
-   triage() و SPECIALTIES، من غير API key ولا Backend. */
+   triage() و SPECIALTIES، من غير API key ولا Backend.
+   الجزء 8 (v2): وضع Gemini الاختياري — الزائر يدخل مفتاحه بنفسه
+   (بيتحفظ في localStorage في متصفحه بس، ومش موجود في أي ملف هنا).
+   من غير مفتاح، أو لو المفتاح غلط / الشبكة وقعت، الشات بيرجع
+   تلقائياً للوضع الأوفلاين بتاع الجزء 7 من غير ما يبوظ. */
 
 /* ============================================================
    الجزء 1: البيانات (Data)
@@ -506,7 +510,7 @@ function isEmergency(text) {
 
 /* --- حالة المحادثة --- */
 const chatState = {
-  stage: "awaiting-symptoms", // awaiting-symptoms | followup | clarify | done | emergency
+  stage: "awaiting-symptoms", // awaiting-symptoms | followup | clarify | done | emergency | llm-followup
   symptomsText: "",
   ranked: null,
   followups: [],
@@ -515,6 +519,9 @@ const chatState = {
   isChild: null, // null = مش معروف، true = لطفل
   severity: null, // 1-10
   alt: null, // البديل (التخصص التاني) لو قريب في النتيجة
+  llmRanked: null, // نتيجة Gemini (لو استخدمناه) بنفس شكل نتيجة triage()
+  llmFollowupsAsked: 0, // عدد أسئلة المتابعة اللي Gemini سألها في المحادثة دي
+  llmNoteShown: false, // عشان ملحوظة "وضع أوفلاين" تظهر مرة واحدة بس
 };
 let chatStarted = false;
 
@@ -609,6 +616,49 @@ function rankDoctors(sp, preferEarliest) {
     : (a.total - b.total) || (a.dayIndex - b.dayIndex));
 }
 
+/* --- "اللي باين من كلامك" في الوضع الأوفلاين: جملة بسيطة من الكلمات المتطابقة ---
+   دي مش تشخيص — ترجيح مبدئي بس، والدكتور هو اللي يأكده في الكشف. */
+const LIKELY_DISCLAIMER = "⚠️ ده ترجيح مبدئي من الأعراض بس، مش تشخيص مؤكد — الدكتور هو اللي يأكده في الكشف.";
+function likelyConditionFromKeywords(top) {
+  const m = top.matched || [];
+  const has = (...words) => words.some((w) => m.includes(w));
+  switch (top.sp.id) {
+    case "dental":
+      if (has("تسوس")) return "تسوس في الأسنان محتمل";
+      if (has("لثه", "لثة")) return "التهاب لثة محتمل";
+      return "ألم أسنان / مشكلة في الأسنان محتملة";
+    case "internal":
+      if (has("صداع", "دوخه", "دوخة")) return "صداع محتمل — وممكن يكون ليه أسباب كتير";
+      if (has("اسهال", "إسهال")) return "إسهال / التهاب معدة محتمل";
+      if (has("مغص")) return "مغص / التهاب معدة محتمل";
+      if (has("ضغط", "سكر")) return "مشكلة في الضغط أو السكر محتملة — محتاجة قياس وكشف";
+      return "مشكلة باطنة محتملة";
+    case "eye":
+      return "مشكلة في العين محتملة (احمرار / ضعف نظر)";
+    case "ortho":
+      if (has("كسر", "شرخ")) return "كسر أو شرخ محتمل — محتاج أشعة وكشف";
+      if (has("ركبه", "ركبة")) return "مشكلة في الركبة محتملة";
+      if (has("ظهر")) return "ألم ظهر محتمل";
+      if (has("رقبه", "رقبة")) return "ألم رقبة محتمل";
+      return "مشكلة في العظام أو المفاصل محتملة";
+    case "peds":
+      if (has("حراره", "حمى", "سخونيه", "سخونية", "سخن")) return "حرارة / التهاب محتمل عند طفل";
+      return "مشكلة عند طفل محتملة";
+    case "skin":
+      if (has("حبوب", "طفح")) return "حساسية جلد أو طفح محتمل";
+      if (has("شعر", "صلع")) return "مشكلة في الشعر محتملة";
+      return "مشكلة جلدية محتملة";
+    case "ent":
+      if (has("اذن", "أذن", "ودان")) return "التهاب أذن محتمل";
+      if (has("كحه", "كحة", "برد", "زكام")) return "برد أو التهاب حلق محتمل";
+      return "مشكلة أنف وأذن محتملة";
+    case "cardio":
+      return "مشكلة في القلب أو الصدر محتملة — ولو الألم شديد روح الطوارئ";
+    default:
+      return "مشكلة في تخصص " + top.sp.name + " محتملة";
+  }
+}
+
 /* --- بطاقة أفضل دكتور + زرار الحجز المباشر --- */
 function renderDoctorCard(top, best) {
   const card = document.createElement("div");
@@ -616,7 +666,7 @@ function renderDoctorCard(top, best) {
 
   const title = document.createElement("div");
   title.className = "doctor-card-title";
-  title.textContent = "⭐ أفضل دكتور ليك";
+  title.textContent = "⭐ روح لدكتور " + best.doctor.name;
   card.appendChild(title);
 
   const name = document.createElement("div");
@@ -633,6 +683,11 @@ function renderDoctorCard(top, best) {
   why.textContent = "ليه الدكتور ده؟ كلامك طابق: " + top.matched.join("، ") +
     "، وهو أقل دكتور زحمة في التخصص (" + best.total + " حجوزات)، وأقرب ميعاد متاح ليه.";
   card.appendChild(why);
+
+  const note = document.createElement("p");
+  note.className = "doctor-disclaimer";
+  note.textContent = LIKELY_DISCLAIMER;
+  card.appendChild(note);
 
   if (chatState.severity !== null && chatState.severity >= 7) {
     const sev = document.createElement("p");
@@ -664,17 +719,21 @@ function appendDoctorCard(top, best) {
 
 /* --- التوجيه لأفضل دكتور --- */
 function routeToBestDoctor(forcedSpId) {
+  // v2: لو Gemini رجّع تخصص، استخدم نتيجته بدل الفرز بالكلمات.
+  // التوجيه للدكتور نفسه لسه محلي 100% (rankDoctors / suggestSlot).
   let ranked = forcedSpId
     ? [{ sp: SPECIALTIES.find((s) => s.id === forcedSpId), score: 1, matched: [SPECIALTIES.find((s) => s.id === forcedSpId).name], pct: 100 }]
-    : chatTriage(chatState.symptomsText);
+    : (chatState.llmRanked || chatTriage(chatState.symptomsText));
   if (!ranked) { askClarify(); return; }
 
   let top = ranked[0];
   // لو الأعراض لطفل، الأولوية لدكتور الأطفال حتى لو تخصص تاني كسب بالنقاط
   if (chatState.isChild === true && top.sp.id !== "peds") {
     const peds = SPECIALTIES.find((s) => s.id === "peds");
-    top = { sp: peds, score: top.score, matched: top.matched.concat(["طفل"]), pct: top.pct };
+    top = { sp: peds, score: top.score, matched: top.matched.concat(["طفل"]), pct: top.pct, likely_condition: top.likely_condition };
   }
+  // "اللي باين من كلامك": من Gemini لو موجود، وإلا جملة مولّدة من الكلمات المتطابقة
+  const likely = top.likely_condition || likelyConditionFromKeywords(top);
   // البديل: التخصص التاني لو نتيجته قريبة (فرق 20% أو أقل)
   const second = (!forcedSpId && ranked[1] && (top.pct - ranked[1].pct) <= 20) ? ranked[1] : null;
 
@@ -683,7 +742,7 @@ function routeToBestDoctor(forcedSpId) {
   chatState.alt = second ? { top: second, best: rankDoctors(second.sp, severe)[0] } : null;
   chatState.stage = "done";
 
-  addChatMessage("bot", "تمام، ده ترشيحي ليك 👇");
+  addChatMessage("bot", "اللي باين من كلامك: عندك " + likely + ".\n" + LIKELY_DISCLAIMER);
   appendDoctorCard(top, best);
   if (second) {
     botSay("وفي بديل قريب: تخصص " + second.sp.name + " بنسبة " + second.pct + "%. لو تحب تشوف أفضل دكتور فيه، دوس «شوف البديل».",
@@ -829,7 +888,9 @@ function processSymptoms(text) {
   askNextFollowup();
 }
 
-/* --- الموجّه الرئيسي لأي رسالة (من الكتابة أو من الـ chips) --- */
+/* --- الموجّه الرئيسي لأي رسالة (من الكتابة أو من الـ chips) ---
+   v2: لو وضع Gemini شغال، أول وصف للأعراض بيروح لـ Gemini الأول
+   (async). أي فشل هناك بيرجع تلقائياً للمسار الأوفلاين بتاع v1. */
 function processChatInput(text) {
   if (text === "__RESTART__") { resetChat(); return; }
   if (text === "__TRIAGE__") { showTab("triage"); return; }
@@ -843,13 +904,18 @@ function processChatInput(text) {
     chatState.isChild = null;
     chatState.severity = null;
     chatState.alt = null;
+    chatState.llmRanked = null;
+    chatState.llmFollowupsAsked = 0;
     chatState.stage = "awaiting-symptoms";
+    if (isLlmActive()) { handleSymptomsWithLlm(text); return; }
     processSymptoms(text);
     return;
   }
   if (chatState.stage === "clarify") { handleClarifyAnswer(text); return; }
   if (chatState.stage === "followup") { handleFollowupAnswer(text); return; }
-  processSymptoms(text); // awaiting-symptoms
+  if (chatState.stage === "llm-followup") { handleLlmFollowupAnswer(text); return; }
+  if (isLlmActive()) { handleSymptomsWithLlm(text); return; }
+  processSymptoms(text); // awaiting-symptoms — أوفلاين
 }
 
 function sendChat() {
@@ -874,6 +940,9 @@ function resetChat() {
   chatState.isChild = null;
   chatState.severity = null;
   chatState.alt = null;
+  chatState.llmRanked = null;
+  chatState.llmFollowupsAsked = 0;
+  chatState.llmNoteShown = false;
   addChatMessage("bot", "أهلاً بيك في عيادة شفاء! 👋 أنا المساعد الذكي، احكيلي إيه اللي تاعبك وأنا هوصّلك لأفضل دكتور — مش بس التخصص. مثال: «عندي ألم في ضرسي بقاله يومين».");
   renderChips(STARTER_CHIPS);
 }
@@ -888,6 +957,215 @@ function bookWithDoctor(spId, doctorName, day, slot) {
   prefillDay = day;
   prefillSlot = slot;
   showTab("book");
+}
+
+/* ============================================================
+   الجزء 8 (v2): وضع Gemini الاختياري — فهم الكلام الحر
+   - المفتاح بيدخله الزائر بنفسه في واجهة الشات، وبيتحفظ في
+     localStorage في متصفحه بس. مفيش مفتاح في أي ملف هنا،
+     والمفتاح بيتبعت مباشرة لـ generativelanguage.googleapis.com
+     ومش بيعدي على أي سيرفر تاني.
+   - من غير مفتاح، أو لو المفتاح غلط / الشبكة وقعت / الرد مش
+     JSON سليم، الشات بيرجع تلقائياً للوضع الأوفلاين (الجزء 7)
+     من غير ما يبوظ — وبيظهر ملحوظة صغيرة بكده.
+   - Gemini بيختار التخصص بس. الدكتور بييجي دايماً من البيانات
+     المحلية (SPECIALTIES) عن طريق rankDoctors() / suggestSlot().
+============================================================ */
+const GEMINI_KEY_STORAGE = "smart-clinic-gemini-key";
+const GEMINI_MODEL = "gemini-2.0-flash";
+const GEMINI_FALLBACK_MODEL = "gemini-1.5-flash";
+const LLM_SPECIALTY_IDS = ["internal", "dental", "eye", "ortho", "peds", "skin", "ent", "cardio"];
+let llmLastError = "";
+
+function geminiApiUrl(model) {
+  return "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent";
+}
+function getGeminiKey() {
+  try { return (localStorage.getItem(GEMINI_KEY_STORAGE) || "").trim(); }
+  catch { return ""; }
+}
+function isLlmActive() { return getGeminiKey().length > 0; }
+
+function updateLlmStatus() {
+  const statusEl = $("llm-status");
+  const noteEl = $("llm-mode-note");
+  const inputEl = $("llm-key-input");
+  if (!statusEl) return;
+  if (isLlmActive()) {
+    statusEl.textContent = "✅ Gemini مفعّل — الشات هيفهم الكلام الحر. المفتاح محفوظ في متصفحك بس.";
+    statusEl.className = "muted llm-status llm-ok";
+    if (noteEl) { noteEl.textContent = "🟢 وضع Gemini شغال — بيفهم الكلام الحر"; noteEl.className = "muted llm-mode-note llm-on"; }
+    if (inputEl) inputEl.value = "••••••••••••••••";
+  } else {
+    statusEl.textContent = "غير مفعّل — الشات شغال أوفلاين." + (llmLastError ? " آخر محاولة: " + llmLastError : "");
+    statusEl.className = "muted llm-status" + (llmLastError ? " llm-error" : "");
+    if (noteEl) { noteEl.textContent = "⚪ وضع أوفلاين — الفرز بالكلمات المفتاحية"; noteEl.className = "muted llm-mode-note"; }
+    if (inputEl && inputEl.value === "••••••••••••••••") inputEl.value = "";
+  }
+}
+function saveGeminiKey() {
+  const input = $("llm-key-input");
+  const key = (input.value || "").trim();
+  if (key === "••••••••••••••••") { updateLlmStatus(); return; } // المفتاح محفوظ أصلاً
+  if (!key) { llmLastError = "اكتب المفتاح الأول."; updateLlmStatus(); return; }
+  if (!/^AIza[0-9A-Za-z\-_]{20,}$/.test(key)) {
+    llmLastError = "المفتاح ده شكله مش مفتاح Gemini (لازم يبدأ بـ AIza).";
+    updateLlmStatus();
+    return;
+  }
+  try { localStorage.setItem(GEMINI_KEY_STORAGE, key); } catch { /* التخزين مش متاح */ }
+  llmLastError = "";
+  input.value = "••••••••••••••••";
+  updateLlmStatus();
+}
+function clearGeminiKey() {
+  try { localStorage.removeItem(GEMINI_KEY_STORAGE); } catch { /* مفيش حاجة تتمسح */ }
+  llmLastError = "";
+  const input = $("llm-key-input");
+  if (input) input.value = "";
+  updateLlmStatus();
+}
+
+/* --- الـ prompt اللي بيتبعت لـ Gemini: JSON صارم بس --- */
+function buildGeminiPrompt(conversationText) {
+  const list = SPECIALTIES.map((s) => s.id + " (" + s.name + ")").join("، ");
+  return [
+    "أنت مساعد فرز طبي في عيادة. رد بـ JSON فقط، من غير أي كلام تاني.",
+    "التخصصات المتاحة: " + list + ".",
+    "من كلام المريض، حدد: 1) هل دي حالة طارئة (ألم صدر، ضيق نفس، فقدان وعي، نزيف شديد)؟ 2) لو الأعراض غامضة جداً اسأل سؤال متابعة واحد بس. 3) غير كده اختر أنسب تخصص، واكتب اللي باين من الأعراض في جملة عربية قصيرة بصيغة احتمالية (مثال: تسوس أو التهاب لثة محتمل).",
+    "رجّع JSON بالشكل ده بالظبط: {\"specialty_id\": \"dental\" أو null, \"confidence\": 0-100, \"reason\": \"سبب قصير بالعربي\", \"likely_condition\": \"تسوس أو التهاب لثة محتمل أو null\", \"is_emergency\": true/false, \"follow_up\": \"سؤال أو null\"}.",
+    "ممنوع تشخّص مرض مؤكد — اللي بتقوله ترجيح مبدئي بس، ولازم يبقى بصيغة «محتمل». وممنوع تخترع اسم دكتور — التخصص بس.",
+    "كلام المريض: " + conversationText,
+  ].join("\n");
+}
+
+/* --- تحليل رد Gemini: يشيل ```json fences، ويتأكد إن الحقول سليمة --- */
+function validateLlmResult(obj) {
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) return null;
+  let specialty_id = (obj.specialty_id === null || obj.specialty_id === undefined)
+    ? null : String(obj.specialty_id).trim();
+  if (specialty_id && !LLM_SPECIALTY_IDS.includes(specialty_id)) return null;
+  let confidence = Number(obj.confidence);
+  if (!Number.isFinite(confidence)) confidence = specialty_id ? 60 : 0;
+  confidence = Math.max(0, Math.min(100, Math.round(confidence)));
+  const reason = (typeof obj.reason === "string" && obj.reason.trim())
+    ? obj.reason.trim().slice(0, 200) : "";
+  const likely_condition = (typeof obj.likely_condition === "string" && obj.likely_condition.trim())
+    ? obj.likely_condition.trim().slice(0, 200) : null;
+  const is_emergency = obj.is_emergency === true;
+  let follow_up = (typeof obj.follow_up === "string" && obj.follow_up.trim())
+    ? obj.follow_up.trim().slice(0, 200) : null;
+  if (is_emergency) follow_up = null;
+  return { specialty_id, confidence, reason, likely_condition, is_emergency, follow_up };
+}
+function parseLlmJson(raw) {
+  if (!raw || typeof raw !== "string") return null;
+  let t = raw.trim();
+  t = t.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/\s*```\s*$/, "");
+  const start = t.indexOf("{");
+  const end = t.lastIndexOf("}");
+  if (start === -1 || end === -1 || end <= start) return null;
+  try { return validateLlmResult(JSON.parse(t.slice(start, end + 1))); }
+  catch { return null; }
+}
+
+/* --- استدعاء Gemini: بيرجع نتيجة متحقق منها، أو null عند أي فشل --- */
+async function callGemini(conversationText) {
+  llmLastError = "";
+  const key = getGeminiKey();
+  if (!key) return null;
+  if (typeof fetch !== "function") { llmLastError = "المتصفح ده مش بيدعم fetch."; return null; }
+  const models = [GEMINI_MODEL, GEMINI_FALLBACK_MODEL];
+  for (const model of models) {
+    try {
+      const res = await fetch(geminiApiUrl(model) + "?key=" + encodeURIComponent(key), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: buildGeminiPrompt(conversationText) }] }],
+          generationConfig: { temperature: 0.2, maxOutputTokens: 300 },
+        }),
+      });
+      if (!res.ok) {
+        llmLastError = "Gemini رجّع خطأ " + res.status +
+          ((res.status === 400 || res.status === 403) ? " — المفتاح غالباً غلط أو مش مفعّل." : "");
+        if (res.status === 404) continue; // جرّب الموديل البديل
+        return null;
+      }
+      const data = await res.json();
+      const parts = data && data.candidates && data.candidates[0] &&
+        data.candidates[0].content && data.candidates[0].content.parts;
+      const text = parts ? parts.map((p) => p.text || "").join("") : "";
+      if (!text.trim()) { llmLastError = "Gemini رجّع رد فاضي."; return null; }
+      const parsed = parseLlmJson(text);
+      if (!parsed) { llmLastError = "Gemini رجّع رد مش مفهوم."; return null; }
+      return parsed;
+    } catch (e) {
+      llmLastError = "مش قادر أوصل لـ Gemini — اتأكد من النت.";
+      return null;
+    }
+  }
+  return null;
+}
+
+/* --- ملحوظة الوضع الأوفلاين: مرة واحدة بس في المحادثة --- */
+function showOfflineNote() {
+  if (chatState.llmNoteShown) return;
+  chatState.llmNoteShown = true;
+  updateLlmStatus();
+  addChatMessage("bot", "ℹ️ ملحوظة: شغال دلوقتي في الوضع الأوفلاين (الفرز بالكلمات) — Gemini مش متاح حالياً. تقدر تكمل عادي.");
+}
+
+/* --- مسار Gemini للأعراض: سؤال متابعة واحد في المرة، وبحد أقصى سؤالين --- */
+function askLlmFollowup(question) {
+  chatState.stage = "llm-followup";
+  chatState.llmFollowupsAsked++;
+  botSay(question);
+}
+async function handleSymptomsWithLlm(text) {
+  if (text) chatState.symptomsText = (chatState.symptomsText + " " + text).trim();
+  if (/طفل|اطفال|أطفال|رضيع|بيبي|ابني|بنتي|child|baby|kid/i.test(chatState.symptomsText)) {
+    chatState.isChild = true;
+  }
+  const sev = parseSeverity(chatState.symptomsText);
+  if (sev !== null) chatState.severity = sev;
+
+  const typing = showTyping();
+  let result = null;
+  try { result = await callGemini(chatState.symptomsText); } catch { result = null; }
+  typing.remove();
+
+  if (!result) { showOfflineNote(); processSymptoms(""); return; }
+  if (result.is_emergency) { showEmergency(); return; }
+  if (result.specialty_id) {
+    const sp = SPECIALTIES.find((s) => s.id === result.specialty_id);
+    chatState.llmRanked = [{
+      sp,
+      score: 1,
+      matched: result.reason ? [result.reason] : [sp.name],
+      pct: result.confidence,
+      likely_condition: result.likely_condition || null,
+    }];
+    // لو الثقة قليلة ولسه مسألناش كتير، اسأل سؤال المتابعة الأول قبل التوجيه
+    if (result.follow_up && result.confidence < 60 && chatState.llmFollowupsAsked < 2) {
+      askLlmFollowup(result.follow_up);
+      return;
+    }
+    routeToBestDoctor();
+    return;
+  }
+  if (result.follow_up && chatState.llmFollowupsAsked < 2) { askLlmFollowup(result.follow_up); return; }
+  // لا تخصص ولا سؤال: رجوع صامت للأوفلاين
+  showOfflineNote();
+  processSymptoms("");
+}
+function handleLlmFollowupAnswer(text) {
+  chatState.symptomsText += " " + text;
+  const sev = parseSeverity(text);
+  if (sev !== null) chatState.severity = sev;
+  // بعد سؤالين كفاية — handleSymptomsWithLlm هتوجّه باللي عندها
+  // (فرع المتابعة فيه مش هيتفتح تاني لأن العداد وصل 2)
+  handleSymptomsWithLlm("");
 }
 
 /* ============================================================
@@ -932,5 +1210,13 @@ $("chat-input").addEventListener("keydown", (e) => {
   if (e.key === "Enter") { e.preventDefault(); sendChat(); }
 });
 $("chat-restart").addEventListener("click", () => { resetChat(); });
+
+// Gemini (v2): حفظ / حذف المفتاح + حالة الوضع عند التحميل
+$("llm-save-key").addEventListener("click", saveGeminiKey);
+$("llm-remove-key").addEventListener("click", clearGeminiKey);
+$("llm-key-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); saveGeminiKey(); }
+});
+updateLlmStatus();
 
 showTab("triage");
