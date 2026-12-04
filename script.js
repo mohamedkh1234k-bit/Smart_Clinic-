@@ -1008,8 +1008,8 @@ function saveGeminiKey() {
   const key = (input.value || "").trim();
   if (key === "••••••••••••••••") { updateLlmStatus(); return; } // المفتاح محفوظ أصلاً
   if (!key) { llmLastError = "اكتب المفتاح الأول."; updateLlmStatus(); return; }
-  if (!/^AIza[0-9A-Za-z\-_]{20,}$/.test(key)) {
-    llmLastError = "المفتاح ده شكله مش مفتاح Gemini (لازم يبدأ بـ AIza).";
+  if (!/^(AIza[0-9A-Za-z\-_]{20,}|AQ\.[A-Za-z0-9\-_\.]{20,})$/.test(key)) {
+    llmLastError = "المفتاح ده شكله مش مفتاح Gemini (لازم يبدأ بـ AIza أو AQ.).";
     updateLlmStatus();
     return;
   }
