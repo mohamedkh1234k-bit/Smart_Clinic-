@@ -692,7 +692,7 @@ function renderDoctorCard(top, best) {
   if (chatState.severity !== null && chatState.severity >= 7) {
     const sev = document.createElement("p");
     sev.className = "warn";
-    sev.textContent = "⚠️ الألم شديد (‏" + chatState.severity + "‏/10) — رشحت لك أقرب يوم متاح، ولو الألم زاد روح الطوارئ.";
+    sev.textContent = "⚠️ الأعراض شديدة (‏" + chatState.severity + "‏/10) — رشحت لك أقرب يوم متاح، ولو الأعراض زادت روح الطوارئ.";
     card.appendChild(sev);
   }
 
@@ -764,7 +764,10 @@ function showAltDoctor() {
 /* --- أسئلة المتابعة (بحد أقصى 3) --- */
 function parseSeverity(text) {
   const t = normalizeChatText(text);
-  if (t.includes("شديد") || t.includes("جامد") || t.includes("مش قادر")) return 8;
+  if (t.includes("شديد") || t.includes("جامد")) return 8;
+  // "مش قادر" لوحدها مش شدة ألم — "مش قادر أركز" مثلاً مش وجع.
+  // بتتحسب شديدة بس لو وراها فعل جسدي/ألم: أتحرك، أمشي، أقوم، أتنفس، أستحمل...
+  if (/مش قادر\s*(أتحرك|أمشي|أقوم|أتنفس|أنام|أبلع|أحرك|أقف|أستحمل|أتحمل|من الوجع|من الألم)/.test(t)) return 8;
   if (t.includes("متوسط")) return 5;
   if (t.includes("خفيف") || t.includes("بسيط")) return 2;
   const m = t.match(/\b(10|[1-9])\b/);
@@ -791,7 +794,8 @@ function buildFollowups(ranked) {
     });
   }
   // اسأل عن الشدة بس لو المريض مقالش عليها أصلاً
-  if (!/شديد|جامد|خفيف|بسيط|مش قادر|متوسط/.test(txt) && !/\b(10|[1-9])\b/.test(txt)) {
+  // ("مش قادر" لوحدها مش شدة — لازم وراها فعل جسدي زي أتحرك/أمشي/أستحمل)
+  if (!/شديد|جامد|خفيف|بسيط|مش قادر\s*(أتحرك|أمشي|أقوم|أتنفس|أنام|أبلع|أحرك|أقف|أستحمل|أتحمل|من الوجع|من الألم)|متوسط/.test(txt) && !/\b(10|[1-9])\b/.test(txt)) {
     list.push({
       key: "severity",
       text: "من 1 لـ 10، شدة الألم قد إيه؟",
