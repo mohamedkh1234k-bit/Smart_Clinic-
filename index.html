@@ -10,27 +10,17 @@
   <div class="app">
     <header>
       <h1>🏥 عيادة شفاء الذكية</h1>
-      <p class="muted">حجز ذكي + مساعد فرز بالذكاء الاصطناعي</p>
+      <p class="muted">حجز ذكي + شات ذكي بالذكاء الاصطناعي</p>
     </header>
 
     <nav class="tabs">
-      <button id="tab-triage" class="active" type="button">🤖 المساعد الذكي</button>
-      <button id="tab-chat" type="button">💬 الشات الذكي</button>
+      <button id="tab-chat" class="active" type="button">💬 الشات الذكي</button>
       <button id="tab-book" type="button">📅 الحجز</button>
       <button id="tab-board" type="button">📊 اللوحة</button>
     </nav>
 
-    <!-- شاشة المساعد الذكي: المريض يكتب أعراضه -->
-    <section id="screen-triage" class="card">
-      <h2>🤖 المساعد الذكي</h2>
-      <p class="muted">اكتب الأعراض اللي حاسس بيها، والمساعد هيرشح لك أنسب تخصص.</p>
-      <textarea id="triage-text" placeholder="مثال: عندي ألم في ضرسي ونزيف في اللثة..." rows="3"></textarea>
-      <button id="triage-analyze" class="primary" type="button">حلّل الأعراض</button>
-      <div id="triage-result"></div>
-    </section>
-
     <!-- شاشة الشات الذكي: محادثة توصل لأفضل دكتور (جديد) -->
-    <section id="screen-chat" class="card" hidden>
+    <section id="screen-chat" class="card">
       <h2>💬 الشات الذكي</h2>
       <p class="muted">احكيلي بالعربي زي ما بتتكلم، وأنا هوصّلك لأفضل دكتور — مش بس التخصص.</p>
 

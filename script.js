@@ -164,8 +164,8 @@ let prefillDay = "";
 let prefillSlot = "";
 
 const $ = (id) => document.getElementById(id);
-const screens = { triage: $("screen-triage"), chat: $("screen-chat"), book: $("screen-book"), board: $("screen-board") };
-const tabButtons = { triage: $("tab-triage"), chat: $("tab-chat"), book: $("tab-book"), board: $("tab-board") };
+const screens = { chat: $("screen-chat"), book: $("screen-book"), board: $("screen-board") };
+const tabButtons = { chat: $("tab-chat"), book: $("tab-book"), board: $("tab-board") };
 
 function showTab(tab) {
   Object.keys(screens).forEach((k) => { screens[k].hidden = k !== tab; });
@@ -173,70 +173,6 @@ function showTab(tab) {
   if (tab === "book") resetBookingForm();
   if (tab === "board") renderBoard();
   if (tab === "chat") startChatIfNeeded();
-}
-
-/* ============================================================
-   شاشة المساعد الذكي
-============================================================ */
-function renderTriageResult(result) {
-  const box = $("triage-result");
-  box.innerHTML = "";
-  box.className = "triage-result";
-
-  if (result === null) {
-    const p = document.createElement("p");
-    p.className = "warn";
-    p.textContent = "مش قادر أحدد التخصص من الكلام ده. جرّب توصف أكتر (مكان الألم، نوعه).";
-    box.appendChild(p);
-    return;
-  }
-  if (!result || result.length === 0) return;
-
-  const top = result[0];
-  const h3 = document.createElement("h3");
-  h3.textContent = "الترشيح: " + top.sp.icon + " " + top.sp.name;
-  box.appendChild(h3);
-
-  const why = document.createElement("p");
-  why.className = "muted";
-  why.textContent = "الكلمات اللي بنى عليها قراره: " + top.matched.join("، ");
-  box.appendChild(why);
-
-  // شريط نسبة الثقة لكل تخصص (أول ٣)
-  result.slice(0, 3).forEach((r) => {
-    const row = document.createElement("div");
-    row.className = "conf-row" + (r === top ? " highlight" : "");
-
-    const label = document.createElement("span");
-    label.className = "conf-label";
-    label.textContent = r.sp.name;
-
-    const track = document.createElement("div");
-    track.className = "conf-track";
-    const fill = document.createElement("div");
-    fill.className = "conf-fill";
-    fill.style.width = r.pct + "%";
-    track.appendChild(fill);
-
-    const pct = document.createElement("span");
-    pct.className = "conf-pct";
-    pct.textContent = r.pct + "%";
-
-    row.appendChild(label);
-    row.appendChild(track);
-    row.appendChild(pct);
-    box.appendChild(row);
-  });
-
-  const btn = document.createElement("button");
-  btn.className = "primary";
-  btn.type = "button";
-  btn.textContent = "احجز في " + top.sp.name + " ←";
-  btn.addEventListener("click", () => {
-    prefillSpecialty = top.sp.id;
-    showTab("book");
-  });
-  box.appendChild(btn);
 }
 
 /* ============================================================
@@ -897,7 +833,6 @@ function processSymptoms(text) {
    (async). أي فشل هناك بيرجع تلقائياً للمسار الأوفلاين بتاع v1. */
 function processChatInput(text) {
   if (text === "__RESTART__") { resetChat(); return; }
-  if (text === "__TRIAGE__") { showTab("triage"); return; }
   if (text === "__ALT__") { showAltDoctor(); return; }
   if (isEmergency(text)) { showEmergency(); return; }
 
@@ -1089,16 +1024,9 @@ function handleLlmFollowupAnswer(text) {
 /* ============================================================
    الربط: التبويبات والأحداث
 ============================================================ */
-tabButtons.triage.addEventListener("click", () => showTab("triage"));
 tabButtons.chat.addEventListener("click", () => showTab("chat"));
 tabButtons.book.addEventListener("click", () => showTab("book"));
 tabButtons.board.addEventListener("click", () => showTab("board"));
-
-$("triage-analyze").addEventListener("click", () => {
-  const text = $("triage-text").value;
-  if (!text.trim()) return;
-  renderTriageResult(triage(text));
-});
 
 $("book-specialty").addEventListener("change", (e) => {
   bookForm.spId = e.target.value;
@@ -1129,4 +1057,4 @@ $("chat-input").addEventListener("keydown", (e) => {
 });
 $("chat-restart").addEventListener("click", () => { resetChat(); });
 
-showTab("triage");
+showTab("chat");
