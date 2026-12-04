@@ -972,8 +972,9 @@ function bookWithDoctor(spId, doctorName, day, slot) {
      المحلية (SPECIALTIES) عن طريق rankDoctors() / suggestSlot().
 ============================================================ */
 const GEMINI_KEY_STORAGE = "smart-clinic-gemini-key";
-const GEMINI_MODEL = "gemini-2.0-flash";
-const GEMINI_FALLBACK_MODEL = "gemini-1.5-flash";
+const GEMINI_MODEL = "gemini-2.5-flash-lite";
+const GEMINI_FALLBACK_MODEL = "gemini-3.5-flash-lite";
+const GEMINI_FALLBACK_MODEL_2 = "gemini-3.6-flash";
 const LLM_SPECIALTY_IDS = ["internal", "dental", "eye", "ortho", "peds", "skin", "ent", "cardio"];
 let llmLastError = "";
 
@@ -1075,7 +1076,7 @@ async function callGemini(conversationText) {
   const key = getGeminiKey();
   if (!key) return null;
   if (typeof fetch !== "function") { llmLastError = "المتصفح ده مش بيدعم fetch."; return null; }
-  const models = [GEMINI_MODEL, GEMINI_FALLBACK_MODEL];
+  const models = [GEMINI_MODEL, GEMINI_FALLBACK_MODEL, GEMINI_FALLBACK_MODEL_2];
   for (const model of models) {
     try {
       const res = await fetch(geminiApiUrl(model) + "?key=" + encodeURIComponent(key), {
@@ -1083,14 +1084,14 @@ async function callGemini(conversationText) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           contents: [{ parts: [{ text: buildGeminiPrompt(conversationText) }] }],
-          generationConfig: { temperature: 0.2, maxOutputTokens: 300 },
+          generationConfig: { maxOutputTokens: 300 },
         }),
       });
       if (!res.ok) {
-        llmLastError = "Gemini رجّع خطأ " + res.status +
+        llmLastError = "Gemini رجّع خطأ " + res.status + " (" + model + ")" +
           ((res.status === 400 || res.status === 403) ? " — المفتاح غالباً غلط أو مش مفعّل." : "");
-        if (res.status === 404) continue; // جرّب الموديل البديل
-        return null;
+        if (res.status === 400 || res.status === 403 || res.status === 429) return null;
+        continue; // جرّب الموديل البديل (404 أو غيره)
       }
       const data = await res.json();
       const parts = data && data.candidates && data.candidates[0] &&
