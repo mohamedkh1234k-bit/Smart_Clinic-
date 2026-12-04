@@ -32,23 +32,7 @@
     <!-- شاشة الشات الذكي: محادثة توصل لأفضل دكتور (جديد) -->
     <section id="screen-chat" class="card" hidden>
       <h2>💬 الشات الذكي</h2>
-      <p class="muted">احكيلي بالعربي زي ما بتتكلم، وأنا هوصّلك لأفضل دكتور — مش بس التخصص. الشات الذكي شغال لكل الزوار عن طريق الباك إند بتاع العيادة، من غير ما تحتاج مفتاح. في الوضع الأوفلاين مفيش بيانات بتتبعت برّه جهازك.</p>
-      <p id="llm-mode-note" class="muted llm-mode-note llm-on">🟢 الشات الذكي شغال — بيفهم الكلام الحر (عن طريق الباك إند)</p>
-
-      <!-- إعدادات الذكاء الاصطناعي (Gemini) — اختياري، والمفتاح بيتحفظ في متصفحك بس -->
-      <details id="llm-box" class="llm-box">
-        <summary>⚙️ وضع الذكاء الاصطناعي</summary>
-        <p class="muted">الشات الذكي شغال لكل الزوار عن طريق الباك إند بتاع العيادة — من غير ما تحتاج مفتاح. ولو الباك إند وقع، تقدر تحط مفتاح Gemini الشخصي (مجاني) كبديل عشان الشات يفهم أي كلام حر.</p>
-        <label class="llm-label" for="llm-key-input">مفتاح Gemini API</label>
-        <div class="llm-key-row">
-          <input id="llm-key-input" type="password" placeholder="مفتاح Gemini — بيبدأ بـ AIza أو AQ.…" autocomplete="off" />
-          <button id="llm-save-key" class="primary llm-btn" type="button">حفظ</button>
-          <button id="llm-remove-key" class="llm-btn llm-btn-remove" type="button">حذف</button>
-        </div>
-        <p id="llm-status" class="muted llm-status llm-ok">✅ الشات الذكي شغال عن طريق الباك إند — من غير ما تحتاج مفتاح.</p>
-        <p class="muted">🔑 تجيب مفتاح مجاني من: <a class="llm-link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> — دوس Get API key.</p>
-        <p class="warn llm-warning">⚠️ المفتاح بيتحفظ في متصفحك بس (localStorage)، وبيتبعت مباشرة لجوجل لما تتكلم مع الشات. متحطش مفتاحك على جهاز مش بتاعك، ومتبعتوش لحد.</p>
-      </details>
+      <p class="muted">احكيلي بالعربي زي ما بتتكلم، وأنا هوصّلك لأفضل دكتور — مش بس التخصص.</p>
 
       <div id="chat-messages" class="chat-messages" aria-live="polite"></div>
       <div id="chat-chips" class="chips"></div>

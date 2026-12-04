@@ -957,89 +957,21 @@ function bookWithDoctor(spId, doctorName, day, slot) {
 }
 
 /* ============================================================
-   الجزء 8 (v2): وضع Gemini الاختياري — فهم الكلام الحر
-   - المفتاح بيدخله الزائر بنفسه في واجهة الشات، وبيتحفظ في
-     localStorage في متصفحه بس. مفيش مفتاح في أي ملف هنا،
-     والمفتاح بيتبعت مباشرة لـ generativelanguage.googleapis.com
-     ومش بيعدي على أي سيرفر تاني.
-   - من غير مفتاح، أو لو المفتاح غلط / الشبكة وقعت / الرد مش
-     JSON سليم، الشات بيرجع تلقائياً للوضع الأوفلاين (الجزء 7)
-     من غير ما يبوظ — وبيظهر ملحوظة صغيرة بكده.
+   الجزء 8 (v3): الذكاء الاصطناعي عن طريق الباك إند — فهم الكلام الحر
+   - الشات بيكلم الباك إند بتاع العيادة (Vercel)، والباك إند هو اللي
+     بيكلم Gemini بمفتاح العيادة المحفوظ في Vercel بس. مفيش مفتاح
+     في أي ملف هنا، والزائر مش بيشوف أي إعدادات مفاتيح أصلاً.
+   - لو الباك إند مش متاح / الشبكة وقعت / الرد مش JSON سليم، الشات
+     بيرجع تلقائياً للوضع الأوفلاين (الجزء 7) من غير ما يبوظ —
+     وبيظهر ملحوظة صغيرة بكده.
    - Gemini بيختار التخصص بس. الدكتور بييجي دايماً من البيانات
      المحلية (SPECIALTIES) عن طريق rankDoctors() / suggestSlot().
 ============================================================ */
-const GEMINI_KEY_STORAGE = "smart-clinic-gemini-key";
-const GEMINI_MODEL = "gemini-2.5-flash-lite";
-const GEMINI_FALLBACK_MODEL = "gemini-3.5-flash-lite";
-const GEMINI_FALLBACK_MODEL_2 = "gemini-3.6-flash";
 // الباك إند بتاع العيادة (Vercel): بيكلم Gemini بمفتاح العيادة، فالشات الذكي
 // يشتغل لكل الزوار من غير ما حد يحتاج مفتاح خاص بيه.
 const BACKEND_CHAT_URL = "https://smart-clinic-backend-moh-86fa.vercel.app/api/chat";
 const LLM_SPECIALTY_IDS = ["internal", "dental", "eye", "ortho", "peds", "skin", "ent", "cardio"];
 let llmLastError = "";
-
-function geminiApiUrl(model) {
-  return "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent";
-}
-function getGeminiKey() {
-  try { return (localStorage.getItem(GEMINI_KEY_STORAGE) || "").trim(); }
-  catch { return ""; }
-}
-function isLlmActive() { return getGeminiKey().length > 0; }
-
-function updateLlmStatus() {
-  const statusEl = $("llm-status");
-  const noteEl = $("llm-mode-note");
-  const inputEl = $("llm-key-input");
-  if (!statusEl) return;
-  if (isLlmActive()) {
-    statusEl.textContent = "✅ Gemini مفعّل — الشات الذكي شغال عن طريق الباك إند، ومفتاحك الشخصي موجود كبديل لو الباك إند وقع." +
-      (llmLastError ? " آخر محاولة فشلت: " + llmLastError : "");
-    statusEl.className = "muted llm-status llm-ok" + (llmLastError ? " llm-error" : "");
-    if (noteEl) { noteEl.textContent = "🟢 وضع Gemini شغال — بيفهم الكلام الحر"; noteEl.className = "muted llm-mode-note llm-on"; }
-    if (inputEl) inputEl.value = "••••••••••••••••";
-  } else {
-    statusEl.textContent = "✅ الشات الذكي شغال عن طريق الباك إند — من غير ما تحتاج مفتاح." + (llmLastError ? " آخر محاولة: " + llmLastError : "");
-    statusEl.className = "muted llm-status llm-ok" + (llmLastError ? " llm-error" : "");
-    if (noteEl) { noteEl.textContent = "🟢 الشات الذكي شغال — بيفهم الكلام الحر (عن طريق الباك إند)"; noteEl.className = "muted llm-mode-note llm-on"; }
-    if (inputEl && inputEl.value === "••••••••••••••••") inputEl.value = "";
-  }
-}
-function saveGeminiKey() {
-  const input = $("llm-key-input");
-  const key = (input.value || "").trim();
-  if (key === "••••••••••••••••") { updateLlmStatus(); return; } // المفتاح محفوظ أصلاً
-  if (!key) { llmLastError = "اكتب المفتاح الأول."; updateLlmStatus(); return; }
-  if (!/^(AIza[0-9A-Za-z\-_]{20,}|AQ\.[A-Za-z0-9\-_\.]{20,})$/.test(key)) {
-    llmLastError = "المفتاح ده شكله مش مفتاح Gemini (لازم يبدأ بـ AIza أو AQ.).";
-    updateLlmStatus();
-    return;
-  }
-  try { localStorage.setItem(GEMINI_KEY_STORAGE, key); } catch { /* التخزين مش متاح */ }
-  llmLastError = "";
-  input.value = "••••••••••••••••";
-  updateLlmStatus();
-}
-function clearGeminiKey() {
-  try { localStorage.removeItem(GEMINI_KEY_STORAGE); } catch { /* مفيش حاجة تتمسح */ }
-  llmLastError = "";
-  const input = $("llm-key-input");
-  if (input) input.value = "";
-  updateLlmStatus();
-}
-
-/* --- الـ prompt اللي بيتبعت لـ Gemini: JSON صارم بس --- */
-function buildGeminiPrompt(conversationText) {
-  const list = SPECIALTIES.map((s) => s.id + " (" + s.name + ")").join("، ");
-  return [
-    "أنت مساعد فرز طبي في عيادة. رد بـ JSON فقط، من غير أي كلام تاني.",
-    "التخصصات المتاحة: " + list + ".",
-    "من كلام المريض، حدد: 1) هل دي حالة طارئة (ألم صدر، ضيق نفس، فقدان وعي، نزيف شديد)؟ 2) لو الأعراض غامضة جداً اسأل سؤال متابعة واحد بس. 3) غير كده اختر أنسب تخصص، واكتب اللي باين من الأعراض في جملة عربية قصيرة بصيغة احتمالية (مثال: تسوس أو التهاب لثة محتمل).",
-    "رجّع JSON بالشكل ده بالظبط: {\"specialty_id\": \"dental\" أو null, \"confidence\": 0-100, \"reason\": \"سبب قصير بالعربي\", \"likely_condition\": \"تسوس أو التهاب لثة محتمل أو null\", \"is_emergency\": true/false, \"follow_up\": \"سؤال أو null\"}.",
-    "ممنوع تشخّص مرض مؤكد — اللي بتقوله ترجيح مبدئي بس، ولازم يبقى بصيغة «محتمل». وممنوع تخترع اسم دكتور — التخصص بس.",
-    "كلام المريض: " + conversationText,
-  ].join("\n");
-}
 
 /* --- تحليل رد Gemini: يشيل ```json fences، ويتأكد إن الحقول سليمة --- */
 function validateLlmResult(obj) {
@@ -1059,16 +991,6 @@ function validateLlmResult(obj) {
     ? obj.follow_up.trim().slice(0, 200) : null;
   if (is_emergency) follow_up = null;
   return { specialty_id, confidence, reason, likely_condition, is_emergency, follow_up };
-}
-function parseLlmJson(raw) {
-  if (!raw || typeof raw !== "string") return null;
-  let t = raw.trim();
-  t = t.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/\s*```\s*$/, "");
-  const start = t.indexOf("{");
-  const end = t.lastIndexOf("}");
-  if (start === -1 || end === -1 || end <= start) return null;
-  try { return validateLlmResult(JSON.parse(t.slice(start, end + 1))); }
-  catch { return null; }
 }
 
 /* --- الباك إند: بيكلم Gemini بمفتاح العيادة، فالشات الذكي يشتغل لكل الزوار من غير مفتاح --- */
@@ -1093,55 +1015,17 @@ async function callBackendChat(conversationText) {
   }
 }
 
-/* --- استدعاء Gemini: الباك إند أولاً، وبعدين مفتاحك الشخصي لو موجود، أو null عند أي فشل --- */
+/* --- استدعاء Gemini عن طريق الباك إند: بيرجع نتيجة متحقق منها، أو null عند أي فشل --- */
 async function callGemini(conversationText) {
   llmLastError = "";
   if (typeof fetch !== "function") { llmLastError = "المتصفح ده مش بيدعم fetch."; return null; }
-  // 1) الباك إند — شغال لكل الزوار من غير مفتاح
-  const viaBackend = await callBackendChat(conversationText);
-  if (viaBackend) return viaBackend;
-  const backendError = llmLastError;
-  // 2) مفتاحك الشخصي (لو حاطط واحد) — بديل لو الباك إند وقع
-  const key = getGeminiKey();
-  if (!key) { llmLastError = backendError; return null; }
-  const models = [GEMINI_MODEL, GEMINI_FALLBACK_MODEL, GEMINI_FALLBACK_MODEL_2];
-  for (const model of models) {
-    try {
-      const res = await fetch(geminiApiUrl(model) + "?key=" + encodeURIComponent(key), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: buildGeminiPrompt(conversationText) }] }],
-          generationConfig: { maxOutputTokens: 300 },
-        }),
-      });
-      if (!res.ok) {
-        llmLastError = "Gemini رجّع خطأ " + res.status + " (" + model + ")" +
-          ((res.status === 400 || res.status === 403) ? " — المفتاح غالباً غلط أو مش مفعّل." : "");
-        if (res.status === 400 || res.status === 403 || res.status === 429) return null;
-        continue; // جرّب الموديل البديل (404 أو غيره)
-      }
-      const data = await res.json();
-      const parts = data && data.candidates && data.candidates[0] &&
-        data.candidates[0].content && data.candidates[0].content.parts;
-      const text = parts ? parts.map((p) => p.text || "").join("") : "";
-      if (!text.trim()) { llmLastError = "Gemini رجّع رد فاضي."; return null; }
-      const parsed = parseLlmJson(text);
-      if (!parsed) { llmLastError = "Gemini رجّع رد مش مفهوم."; return null; }
-      return parsed;
-    } catch (e) {
-      llmLastError = "مش قادر أوصل لـ Gemini — اتأكد من النت.";
-      return null;
-    }
-  }
-  return null;
+  return callBackendChat(conversationText);
 }
 
 /* --- ملحوظة الوضع الأوفلاين: مرة واحدة بس في المحادثة --- */
 function showOfflineNote() {
   if (chatState.llmNoteShown) return;
   chatState.llmNoteShown = true;
-  updateLlmStatus();
   addChatMessage("bot", "ℹ️ ملحوظة: شغال دلوقتي في الوضع الأوفلاين (الفرز بالكلمات) — Gemini مش متاح حالياً." +
     (llmLastError ? " (" + llmLastError + ")" : "") + " تقدر تكمل عادي.");
 }
@@ -1240,13 +1124,5 @@ $("chat-input").addEventListener("keydown", (e) => {
   if (e.key === "Enter") { e.preventDefault(); sendChat(); }
 });
 $("chat-restart").addEventListener("click", () => { resetChat(); });
-
-// Gemini (v2): حفظ / حذف المفتاح + حالة الوضع عند التحميل
-$("llm-save-key").addEventListener("click", saveGeminiKey);
-$("llm-remove-key").addEventListener("click", clearGeminiKey);
-$("llm-key-input").addEventListener("keydown", (e) => {
-  if (e.key === "Enter") { e.preventDefault(); saveGeminiKey(); }
-});
-updateLlmStatus();
 
 showTab("triage");
